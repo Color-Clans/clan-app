@@ -99,21 +99,17 @@ export type Vote = { clan_id: number; voter: string; candidate: string }
 export type RecentMatch = Match & { clan_name: string | null; clan_color: string | null; clan_tag: string | null }
 export type VoteTally = { candidate_username: string; votes: number }
 
-const IRONVAULT_ORIGIN = 'https://vercel.app'
+const IRONVAULT_ORIGIN = 'https://ironvault.vercel.app/u/laika'
 
 const RANKS = [
-  { rank: 10000, title: 'Mad Scientist' },
-  { rank: 5000, title: 'Grand Marshal' },
-  { rank: 2500, title: 'Field Marshal' },
-  { rank: 1250, title: 'General' },
-  { rank: 600, title: 'Brigadier' },
-  { rank: 300, title: 'Colonel' },
-  { rank: 150, title: 'Major' },
-  { rank: 75, title: 'Captain' },
-  { rank: 35, title: 'Lieutenant' },
+  { rank: 10000, title: 'Mad Scientist' }
+  { rank: 300, title: 'Lead Scientist' },
+  { rank: 150, title: 'Scientist' },
+  { rank: 75, title: 'Jr Scientist' },
+  { rank: 35, title: 'Commander' },
   { rank: 15, title: 'Sergeant' },
-  { rank: 5, title: 'Corporal' },
-  { rank: 1, title: 'Private' },
+  { rank: 5, title: 'Cadet' },
+  { rank: 1, title: 'Lab Rat' },
   { rank: 0, title: 'Dog Food' },
 ]
 

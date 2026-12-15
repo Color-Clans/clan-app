@@ -99,6 +99,32 @@ export type Vote = { clan_id: number; voter: string; candidate: string }
 export type RecentMatch = Match & { clan_name: string | null; clan_color: string | null; clan_tag: string | null }
 export type VoteTally = { candidate_username: string; votes: number }
 
+const IRONVAULT_ORIGIN = 'https://vercel.app'
+
+const RANKS = [
+  { rank: 10000, title: 'Mad Scientist' },
+  { rank: 5000, title: 'Grand Marshal' },
+  { rank: 2500, title: 'Field Marshal' },
+  { rank: 1250, title: 'General' },
+  { rank: 600, title: 'Brigadier' },
+  { rank: 300, title: 'Colonel' },
+  { rank: 150, title: 'Major' },
+  { rank: 75, title: 'Captain' },
+  { rank: 35, title: 'Lieutenant' },
+  { rank: 15, title: 'Sergeant' },
+  { rank: 5, title: 'Corporal' },
+  { rank: 1, title: 'Private' },
+  { rank: 0, title: 'Dog Food' },
+]
+
+export type TankAppearance = {
+  barrel: string
+  turret: string
+  front: string
+  back: string
+  sprayCan: { top: string; bottom: string; treads: string }
+}
+
 export type Profile = {
   username: string
   playerId: string
@@ -107,6 +133,127 @@ export type Profile = {
   rankName: string
   createdRaw: string
   ageDays: number
+  tank: TankAppearance
+}
+
+export async function fetchIronVaultProfile(username: string): Promise<Profile | null> {
+  const trimmed = username.trim()
+  if (!trimmed) return null
+
+  try {
+    const res = await fetch(`${IRONVAULT_ORIGIN}/api/getProfileByUsername`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=UTF-8' },
+      body: trimmed,
+    })
+    if (!res.ok) return null
+
+    const json = await res.json()
+    if (!json?.result || !json?.data) return null
+
+    const d = json.data
+    const createdMs = Number(d.created) * 1000
+    const ageDays = Math.floor((Date.now() - createdMs) / 86_400_000)
+
+    const rawLevel = Math.floor((1 + Math.sqrt(1 + (8 * Number(d.xp || 0)) / 1000)) / 2)
+    const level = Math.min(20, Math.max(1, rawLevel))
+    const matchedRank = RANKS.find((r) => Number(d.rank || 0) >= r.rank) ?? RANKS[RANKS.length - 1]
+
+    const pickColor = (c: any) =>
+      c?.type === 'numeric' ? c.numericValue : c?.imageValue || '0xcccccc'
+
+    return {
+      username: d.username,
+      playerId: String(d.playerId),
+      level,
+      xp: Number(d.xp || 0).toLocaleString(),
+      rankName: matchedRank.title,
+      createdRaw: new Date(createdMs).toISOString(),
+      ageDays,
+      tank: {
+        barrel: String(d.barrelAccessory || '0'),
+        turret: String(d.turretAccessory || '0'),
+        front: String(d.frontAccessory || '0'),
+        back: String(d.backAccessory || '0'),
+        sprayCan: {
+          top: pickColor(d.turretColour),
+          bottom: pickColor(d.baseColour),
+          treads: pickColor(d.treadColour),
+        },
+      },
+    }
+  } catch (err) {
+    console.error('[fetchIronVaultProfile] Failed:', err)
+    return null
+  }
+}
+
+function loadGarageImg(path: string): Promise<HTMLImageElement> {
+  return new Promise((resolve, reject) => {
+    const img = new Image()
+    img.crossOrigin = 'anonymous'
+    img.src = `${IRONVAULT_ORIGIN}/assets/images/garage/${path}`
+    img.onload = () => resolve(img)
+    img.onerror = () => reject(new Error(`Failed to load ${path}`))
+  })
+}
+
+async function drawTintedPart(ctx: CanvasRenderingContext2D, partPath: string, color: string) {
+  const off = document.createElement('canvas')
+  off.width = 640
+  off.height = 384
+  const octx = off.getContext('2d')!
+
+  const val = color || '0xcccccc'
+  const hexMatch = val.match(/^0x([0-9a-f]{6})$/i)
+  const numMatch = val.match(/^\d+$/)
+
+  const baseImg = await loadGarageImg(partPath)
+  if (hexMatch || !numMatch) {
+    const hex = hexMatch ? `#${hexMatch[1].toUpperCase()}` : '#CCCCCC'
+    octx.fillStyle = hex
+    octx.fillRect(0, 0, baseImg.width, baseImg.height)
+    octx.globalCompositeOperation = 'destination-in'
+    octx.drawImage(baseImg, 0, 0, baseImg.width, baseImg.height)
+  } else {
+    octx.drawImage(baseImg, 0, 0, 640, 384)
+    const patternImg = await loadGarageImg(`colours/colour${val}-320@2x.png`)
+    octx.globalCompositeOperation = 'source-in'
+    octx.drawImage(patternImg, 0, 0, 640, 384)
+  }
+  ctx.drawImage(off, 0, 0, 640, 384)
+}
+
+export async function drawTankCanvas(canvas: HTMLCanvasElement, tank: TankAppearance) {
+  canvas.width = 640
+  canvas.height = 384
+  const ctx = canvas.getContext('2d')
+  if (!ctx) return
+  ctx.clearRect(0, 0, 640, 384)
+
+  const drawLayer = async (path: string) => {
+    const img = await loadGarageImg(path)
+    ctx.drawImage(img, 0, 0, img.width, img.height)
+  }
+
+  try {
+    if (tank.back && tank.back !== '0') await drawLayer(`accessories/back${tank.back}-320@2x.png`)
+    await drawTintedPart(ctx, 'parts/leftTread-320@2x.png', tank.sprayCan.treads)
+    await drawLayer('parts/leftTreadShade-320@2x.png')
+    await drawTintedPart(ctx, 'parts/turret-320@2x.png', tank.sprayCan.top)
+    await drawLayer('parts/turretShade-320@2x.png')
+    await drawTintedPart(ctx, 'parts/base-320@2x.png', tank.sprayCan.bottom)
+    await drawLayer('parts/baseShade-320@2x.png')
+    await drawTintedPart(ctx, 'parts/rightTread-320@2x.png', tank.sprayCan.treads)
+    await drawLayer('parts/rightTreadShade-320@2x.png')
+    await drawTintedPart(ctx, 'parts/barrel-320@2x.png', tank.sprayCan.top)
+    await drawLayer('parts/barrelShade-320@2x.png')
+    if (tank.turret && tank.turret !== '0') await drawLayer(`accessories/turret${tank.turret}-320@2x.png`)
+    if (tank.front && tank.front !== '0') await drawLayer(`accessories/front${tank.front}-320@2x.png`)
+    if (tank.barrel && tank.barrel !== '0') await drawLayer(`accessories/barrel${tank.barrel}-320@2x.png`)
+  } catch (err) {
+    console.error('[drawTankCanvas] Error drawing tank:', err)
+  }
 }
 
 /* ---- Data store (browser localStorage — replace with a real database later) ---- */

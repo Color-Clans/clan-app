@@ -170,16 +170,16 @@ function seed(): DB {
   }
 
   const parts: DB[] = [
-    clan(1, 'Crimson', 'CRM', '#dc2626', 'Blood-red and relentless.', 34, 9, 4, 3, 118, 96, 'TankAce', ['TankAce', 'RedBaron', 'Scarlet']),
-    clan(2, 'Azure', 'AZR', '#2563eb', 'Cool heads, cold precision.', 31, 8, 4, 4, 110, 102, 'BlueSteel', ['BlueSteel', 'Cobalt', 'Ripple', 'Frost']),
-    clan(3, 'Emerald', 'EMR', '#16a34a', 'Patient. Poisonous. Precise.', 29, 7, 5, 4, 104, 99, null, ['Viper', 'Moss', 'Jade']),
-    clan(4, 'Amber', 'AMB', '#d97706', 'Golden guns, golden runs.', 27, 7, 3, 6, 98, 101, 'Sundriver', ['Sundriver', 'Honey', 'Topaz']),
-    clan(5, 'Violet', 'VLT', '#7c3aed', 'Silent movers, sudden strikers.', 24, 6, 3, 7, 92, 98, null, ['Nightshade', 'Ultra', 'Plum']),
-    clan(6, 'Coral', 'COR', '#e11d48', 'Bright, fast, first to fire.', 21, 5, 3, 8, 88, 104, null, ['Reef', 'Flamingo', 'Peach']),
-    clan(7, 'Teal', 'TEA', '#0d9488', 'Deep water, calm surface.', 18, 4, 3, 9, 80, 96, 'Tidecaller', ['Tidecaller', 'Lagoon']),
-    clan(8, 'Magenta', 'MAG', '#c026d3', 'Loud, proud, unpredictable.', 15, 3, 3, 10, 74, 99, null, ['Fizz', 'Neon', 'Buzz']),
-    clan(9, 'Olive', 'OLV', '#65a30d', 'Grounded, gritty, grinding.', 12, 2, 3, 11, 66, 98, null, ['Pesto', 'Branch', 'Loam']),
-    clan(10, 'Onyx', 'ONX', '#334155', 'Black tanks, darker intentions.', 9, 1, 3, 12, 60, 102, null, ['Shade', 'Graphite']),
+    clan(1, 'Red', 'RED', '#dc2626', 'Blood-red and relentless.', 34, 9, 4, 3, 118, 96, 'TankAce', ['TankAce', 'RedBaron', 'Scarlet']),
+    clan(2, 'Blue', 'AZL', '#2563eb', 'Cool heads, cold precision.', 31, 8, 4, 4, 110, 102, 'BlueSteel', ['BlueSteel', 'Cobalt', 'Ripple', 'Frost']),
+    clan(3, 'Green', 'EMR', '#16a34a', 'Patient. Poisonous. Precise.', 29, 7, 5, 4, 104, 99, null, ['Viper', 'Moss', 'Jade']),
+    clan(4, 'Orange', 'ORA', '#d97706', 'Golden guns, golden runs.', 27, 7, 3, 6, 98, 101, 'Sundriver', ['Sundriver', 'Honey', 'Topaz']),
+    clan(5, 'Purple', 'PUR', '#663399', 'Silent movers, sudden strikers.', 24, 6, 3, 7, 92, 98, null, ['Nightshade', 'Ultra', 'Plum']),
+    clan(6, 'Yellow', 'YLW', '#FFEA00', 'Bright, fast, first to fire.', 21, 5, 3, 8, 88, 104, null, ['Reef', 'Flamingo', 'Peach']),
+    clan(7, 'White', 'WHI', '#ffffff', 'Blankly Lethal. Lethally blank.', 18, 4, 3, 9, 80, 96, 'Tidecaller', ['Tidecaller', 'Lagoon']),
+    clan(8, 'Black', 'ONYX', '#000000', 'Black Tanks , darker intentions.', 15, 3, 3, 10, 74, 99, null, ['Fizz', 'Neon', 'Buzz']),
+    clan(9, 'Pink', 'PNK', '#FFC0CB', 'Vibrant on the outside , relentless inside..', 12, 2, 3, 11, 66, 98, null, ['Pesto', 'Branch', 'Loam']),
+    clan(10, 'Cyan', 'CYN', '#00ffff', 'Mightily light , lightly might.', 9, 1, 3, 12, 60, 102, null, ['Shade', 'Graphite']),
   ]
 
   const db: DB = { clans: [], members: [], applications: [], matches: [], votes: [], seq: 1000 }

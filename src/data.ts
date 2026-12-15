@@ -102,16 +102,11 @@ export type VoteTally = { candidate_username: string; votes: number }
 const IRONVAULT_ORIGIN = 'https://ironvault.vercel.app/u/laika'
 
 const RANKS = [
-  { rank: 10000, title: 'Mad Scientist' }
+  { rank: 10000, title: 'Mad Scientist' }, 
   { rank: 300, title: 'Lead Scientist' },
   { rank: 150, title: 'Scientist' },
   { rank: 75, title: 'Jr Scientist' },
-  { rank: 35, title: 'Commander' },
-  { rank: 15, title: 'Sergeant' },
-  { rank: 5, title: 'Cadet' },
-  { rank: 1, title: 'Lab Rat' },
-  { rank: 0, title: 'Dog Food' },
-]
+
 
 export type TankAppearance = {
   barrel: string

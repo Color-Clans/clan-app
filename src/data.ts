@@ -266,7 +266,7 @@ type DB = {
   seq: number
 }
 
-const LS_KEY = 'tt-clan-season-db-v1'
+const LS_KEY = 'tt-clan-season-db-v2'
 
 function seed(): DB {
   const clan = (
@@ -275,12 +275,6 @@ function seed(): DB {
     tag: string,
     color: string,
     description: string,
-    points: number,
-    wins: number,
-    draws: number,
-    losses: number,
-    sf: number,
-    sa: number,
     leader: string | null,
     memberNames: string[],
   ): DB => {
@@ -297,15 +291,15 @@ function seed(): DB {
           tag,
           color,
           description,
-          points,
+          points: 0,
           created_at: '2026-12-15T10:00:00Z',
           max_members: 4,
           leader_username: leader,
-          wins,
-          draws,
-          losses,
-          score_for: sf,
-          score_against: sa,
+          wins: 0,
+          draws: 0,
+          losses: 0,
+          score_for: 0,
+          score_against: 0,
         },
       ],
       members,
@@ -317,16 +311,16 @@ function seed(): DB {
   }
 
   const parts: DB[] = [
-    clan(1, 'Red', 'RED', '#dc2626', 'Blood-red and relentless.', 34, 9, 4, 3, 118, 96, 'TankAce', ['TankAce', 'RedBaron', 'Scarlet']),
-    clan(2, 'Blue', 'AZL', '#2563eb', 'Cool heads, cold precision.', 31, 8, 4, 4, 110, 102, 'BlueSteel', ['BlueSteel', 'Cobalt', 'Ripple', 'Frost']),
-    clan(3, 'Green', 'EMR', '#16a34a', 'Patient. Poisonous. Precise.', 29, 7, 5, 4, 104, 99, null, ['Viper', 'Moss', 'Jade']),
-    clan(4, 'Orange', 'ORA', '#d97706', 'Golden guns, golden runs.', 27, 7, 3, 6, 98, 101, 'Sundriver', ['Sundriver', 'Honey', 'Topaz']),
-    clan(5, 'Purple', 'PUR', '#663399', 'Silent movers, sudden strikers.', 24, 6, 3, 7, 92, 98, null, ['Nightshade', 'Ultra', 'Plum']),
-    clan(6, 'Yellow', 'YLW', '#FFEA00', 'Bright, fast, first to fire.', 21, 5, 3, 8, 88, 104, null, ['Reef', 'Flamingo', 'Peach']),
-    clan(7, 'White', 'WHI', '#ffffff', 'Blankly Lethal. Lethally blank.', 18, 4, 3, 9, 80, 96, 'Tidecaller', ['Tidecaller', 'Lagoon']),
-    clan(8, 'Black', 'ONYX', '#000000', 'Black Tanks , darker intentions.', 15, 3, 3, 10, 74, 99, null, ['Fizz', 'Neon', 'Buzz']),
-    clan(9, 'Pink', 'PNK', '#FFC0CB', 'Vibrant on the outside , relentless inside..', 12, 2, 3, 11, 66, 98, null, ['Pesto', 'Branch', 'Loam']),
-    clan(10, 'Cyan', 'CYN', '#00ffff', 'Mightily light , lightly might.', 9, 1, 3, 12, 60, 102, null, ['Shade', 'Graphite']),
+    clan(1, 'Red', 'RED', '#dc2626', 'Blood-red and relentless.', 'TankAce', ['TankAce', 'RedBaron', 'Scarlet']),
+    clan(2, 'Blue', 'AZL', '#2563eb', 'Cool heads, cold precision.', 'BlueSteel', ['BlueSteel', 'Cobalt', 'Ripple', 'Frost']),
+    clan(3, 'Green', 'EMR', '#16a34a', 'Patient. Poisonous. Precise.', null, ['Viper', 'Moss', 'Jade']),
+    clan(4, 'Orange', 'ORA', '#d97706', 'Golden guns, golden runs.', 'Sundriver', ['Sundriver', 'Honey', 'Topaz']),
+    clan(5, 'Purple', 'PUR', '#663399', 'Silent movers, sudden strikers.', null, ['Nightshade', 'Ultra', 'Plum']),
+    clan(6, 'Yellow', 'YLW', '#FFEA00', 'Bright, fast, first to fire.', null, ['Reef', 'Flamingo', 'Peach']),
+    clan(7, 'White', 'WHI', '#ffffff', 'Blankly Lethal. Lethally blank.', 'Tidecaller', ['Tidecaller', 'Lagoon']),
+    clan(8, 'Black', 'ONYX', '#000000', 'Black Tanks , darker intentions.', null, ['Fizz', 'Neon', 'Buzz']),
+    clan(9, 'Pink', 'PNK', '#FFC0CB', 'Vibrant on the outside , relentless inside..', null, ['Pesto', 'Branch', 'Loam']),
+    clan(10, 'Cyan', 'CYN', '#00ffff', 'Mightily light , lightly might.', null, ['Shade', 'Graphite']),
   ]
 
   const db: DB = { clans: [], members: [], applications: [], matches: [], votes: [], seq: 1000 }
@@ -334,12 +328,6 @@ function seed(): DB {
     db.clans.push(...p.clans)
     db.members.push(...p.members)
   }
-  db.matches = [
-    { id: 1, clan_id: 1, winner_username: 'TankAce', loser_username: 'BlueSteel', winner_score: 15, loser_score: 9, winner_points: 3, loser_points: 0, played_at: new Date(Date.now() - 3600_000 * 5).toISOString() },
-    { id: 2, clan_id: 2, winner_username: 'Frost', loser_username: 'Viper', winner_score: 15, loser_score: 12, winner_points: 3, loser_points: 0, played_at: new Date(Date.now() - 3600_000 * 9).toISOString() },
-    { id: 3, clan_id: 2, winner_username: 'Cobalt', loser_username: 'Ripple', winner_score: 15, loser_score: 15, winner_points: 1, loser_points: 1, played_at: new Date(Date.now() - 3600_000 * 26).toISOString() },
-    { id: 4, clan_id: 1, winner_username: 'RedBaron', loser_username: 'Sundriver', winner_score: 15, loser_score: 7, winner_points: 3, loser_points: 0, played_at: new Date(Date.now() - 3600_000 * 50).toISOString() },
-  ]
   db.votes = [
     { clan_id: 2, voter: 'Cobalt', candidate: 'BlueSteel' },
     { clan_id: 2, voter: 'Ripple', candidate: 'BlueSteel' },

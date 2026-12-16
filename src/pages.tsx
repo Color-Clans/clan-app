@@ -1,3 +1,5 @@
+Forget the small edits — here's the complete file, verified line by line. Same drill you've done before: open src/pages.tsx → pencil → Ctrl+A → Delete → paste everything below → Commit.
+
 import { useCallback, useEffect, useState } from 'react'
 import type { CSSProperties, FormEvent, ReactNode } from 'react'
 import { Link, useParams } from 'react-router-dom'
@@ -661,6 +663,12 @@ export function Admin() {
   const [score2, setScore2] = useState(0)
   const [busy, setBusy] = useState(false)
   const [matchResult, setMatchResult] = useState<{ ok: boolean; error?: string; isDraw?: boolean; winnerName?: string; loserName?: string; winnerScore?: number; loserScore?: number; winnerClanName?: string | null } | null>(null)
+  const [assignClan, setAssignClan] = useState('')
+  const [assignUser, setAssignUser] = useState('')
+  const [adding, setAdding] = useState(false)
+  const [removeUser, setRemoveUser] = useState('')
+  const [removing, setRemoving] = useState(false)
+  const [assignMsg, setAssignMsg] = useState<{ ok: boolean; text: string } | null>(null)
 
   if (!unlocked) {
     return (
@@ -679,6 +687,44 @@ export function Admin() {
 
   const clans = data?.clans ?? []
   const matches = data?.matches ?? []
+
+  const handleAdd = async () => {
+    setAssignMsg(null)
+    setAdding(true)
+    try {
+      const res = await addMember({ password: ADMIN_PASSWORD, clan: assignClan, username: assignUser.trim() })
+      if (res.ok) {
+        setAssignMsg({ ok: true, text: `${res.username} added to ${res.clan}.` })
+        setAssignUser('')
+        reload()
+      } else {
+        setAssignMsg({ ok: false, text: res.error ?? 'Failed.' })
+      }
+    } catch (err) {
+      setAssignMsg({ ok: false, text: err instanceof Error ? err.message : 'Failed.' })
+    } finally {
+      setAdding(false)
+    }
+  }
+
+  const handleRemove = async () => {
+    setAssignMsg(null)
+    setRemoving(true)
+    try {
+      const res = await removeMember({ password: ADMIN_PASSWORD, username: removeUser.trim() })
+      if (res.ok) {
+        setAssignMsg({ ok: true, text: `${removeUser.trim()} removed.` })
+        setRemoveUser('')
+        reload()
+      } else {
+        setAssignMsg({ ok: false, text: res.error ?? 'Failed.' })
+      }
+    } catch (err) {
+      setAssignMsg({ ok: false, text: err instanceof Error ? err.message : 'Failed.' })
+    } finally {
+      setRemoving(false)
+    }
+  }
 
   const handleMatch = async (e: FormEvent) => {
     e.preventDefault()
@@ -716,9 +762,62 @@ export function Admin() {
           </span>
           <div>
             <h1 className="font-mono text-2xl font-black uppercase tracking-wide text-foreground">Admin panel</h1>
-            <p className="text-sm text-muted-foreground">Record season results. New members: add a row in the Members tab of the Google Sheet.</p>
+            <p className="text-sm text-muted-foreground">Assign recruits and record season results.</p>
           </div>
         </div>
+
+        <Card className="mb-6">
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <Users className="h-5 w-5 text-primary" /> Assign members
+            </CardTitle>
+            <CardDescription>
+              Add someone to a clan (after they sign up via its Google Form) or remove them. This edits the Members tab of the Google Sheet.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <div className="grid gap-3 sm:grid-cols-[1fr_1fr_auto]">
+              <div className="space-y-1">
+                <Label htmlFor="assignClan">Clan</Label>
+                <Select id="assignClan" value={assignClan} onChange={(e) => setAssignClan(e.target.value)}>
+                  <option value="">Pick a clan…</option>
+                  {(data?.clans ?? []).map((c) => (
+                    <option key={c.id} value={c.name}>
+                      {c.name} · {c.memberCount}/{c.maxMembers}
+                    </option>
+                  ))}
+                </Select>
+              </div>
+              <div className="space-y-1">
+                <Label htmlFor="assignUser">Username</Label>
+                <Input id="assignUser" value={assignUser} onChange={(e) => setAssignUser(e.target.value)} maxLength={32} placeholder="Their Tank Trouble username" />
+              </div>
+              <div className="flex items-end">
+                <Button onClick={handleAdd} disabled={adding || !assignClan || !assignUser.trim()}>
+                  {adding ? <Loader2 className="h-4 w-4 animate-spin" /> : <ShieldCheck className="h-4 w-4" />}
+                  {adding ? 'Adding…' : 'Add to clan'}
+                </Button>
+              </div>
+            </div>
+            <div className="grid gap-3 sm:grid-cols-[1fr_auto]">
+              <div className="space-y-1">
+                <Label htmlFor="removeUser">Remove a member</Label>
+                <Input id="removeUser" value={removeUser} onChange={(e) => setRemoveUser(e.target.value)} maxLength={32} placeholder="Username to remove" />
+              </div>
+              <div className="flex items-end">
+                <Button variant="outline" onClick={handleRemove} disabled={removing || !removeUser.trim()}>
+                  {removing ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
+                  Remove
+                </Button>
+              </div>
+            </div>
+            {assignMsg ? (
+              <p className={assignMsg.ok ? 'text-sm font-semibold text-green-700' : 'text-sm text-destructive'}>
+                {assignMsg.text}
+              </p>
+            ) : null}
+          </CardContent>
+        </Card>
 
         <Card>
           <CardHeader>

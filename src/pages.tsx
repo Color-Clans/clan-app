@@ -11,7 +11,7 @@ import {
 } from './ui'
 import { useAdmin } from './shell'
 import {
-  checkSignup, formatDate, getSiteData, reportMatch, seasonStatus, countdown,
+  addMember, checkSignup, formatDate, getSiteData, removeMember, reportMatch, seasonStatus, countdown,
   SEASON_NAME, SIGNUP_CLOSE, SEASON_START, SEASON_END, timeAgo, ADMIN_PASSWORD,
 } from './data'
 import type { MatchRow, SeasonStatus, SiteData } from './data'

@@ -1,5 +1,3 @@
-Forget the small edits — here's the complete file, verified line by line. Same drill you've done before: open src/pages.tsx → pencil → Ctrl+A → Delete → paste everything below → Commit.
-
 import { useCallback, useEffect, useState } from 'react'
 import type { CSSProperties, FormEvent, ReactNode } from 'react'
 import { Link, useParams } from 'react-router-dom'

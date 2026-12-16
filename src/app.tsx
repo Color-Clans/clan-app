@@ -1,6 +1,6 @@
 import { Routes, Route } from 'react-router-dom'
 import { NavBar, Footer, AdminProvider } from './shell'
-import { Home, Clans, ClanDetailPage, Apply, Admin } from './pages'
+import { Home, Clans, ClanDetailPage, Admin } from './pages'
 
 export default function App() {
   return (
@@ -12,7 +12,6 @@ export default function App() {
             <Route path="/" element={<Home />} />
             <Route path="/clans" element={<Clans />} />
             <Route path="/clans/:clanId" element={<ClanDetailPage />} />
-            <Route path="/apply" element={<Apply />} />
             <Route path="/admin" element={<Admin />} />
             <Route path="*" element={<Home />} />
           </Routes>

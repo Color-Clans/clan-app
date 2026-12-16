@@ -1,21 +1,20 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import type { CSSProperties, FormEvent, ReactNode } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import {
-  Users, Trophy, Star, Check, Swords, ArrowLeft, Crown, ShieldCheck, Vote, Clock, Flame, Target,
-  Medal, TrendingUp, Lock, Loader2, CalendarClock,
+  Users, Trophy, Star, Swords, ArrowLeft, Crown, ShieldCheck, Flame, Target,
+  Medal, TrendingUp, Lock, Loader2, CalendarClock, Search, CheckCircle2, XCircle,
 } from 'lucide-react'
 import {
   Badge, Button, Card, CardContent, CardDescription, CardHeader, CardTitle,
-  Input, Label, Select, Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
+  Input, Label, Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from './ui'
 import { useAdmin } from './shell'
 import {
-  castLeaderVote, formatDate, getClanDetail, getClans, getRecentMatches,
-  MONTHLY_MATCH_CAP, reportMatch, seasonStatus, countdown, SEASON_NAME,
-  signupsOpen, SIGNUP_CLOSE, SEASON_START, SEASON_END, timeAgo,
+  checkSignup, formatDate, getSiteData, reportMatch, seasonStatus, countdown,
+  SEASON_NAME, SIGNUP_CLOSE, SEASON_START, SEASON_END, timeAgo, ADMIN_PASSWORD,
 } from './data'
-import type { RecentMatch, SeasonStatus } from './data'
+import type { MatchRow, SeasonStatus, SiteData } from './data'
 
 /* ---- Shared bits ---- */
 function ClanBadge({ tag, color, size = 'md', className }: { tag: string; color: string; size?: 'sm' | 'md' | 'lg'; className?: string }) {
@@ -50,6 +49,39 @@ function StatTile({ label, value, icon }: { label: string; value: string | numbe
         {label}
       </span>
       <span className="mt-1 font-mono text-2xl font-bold text-foreground">{value}</span>
+    </div>
+  )
+}
+
+/* ---- Live data hook ---- */
+function useSiteData() {
+  const [data, setData] = useState<SiteData | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [loading, setLoading] = useState(true)
+
+  const load = useCallback((force = false) => {
+    setLoading(true)
+    setError(null)
+    getSiteData(force)
+      .then((d) => setData(d))
+      .catch((e: unknown) => setError(e instanceof Error ? e.message : 'Something went wrong.'))
+      .finally(() => setLoading(false))
+  }, [])
+
+  useEffect(() => {
+    load()
+  }, [load])
+
+  return { data, error, loading, reload: () => load(true) }
+}
+
+function ErrorBlock({ message, onRetry }: { message: string; onRetry: () => void }) {
+  return (
+    <div className="flex flex-col items-center gap-3 py-16 text-center">
+      <p className="text-sm text-destructive">{message}</p>
+      <Button variant="outline" size="sm" onClick={onRetry}>
+        Try again
+      </Button>
     </div>
   )
 }
@@ -101,13 +133,9 @@ function sdCell(value: number) {
 }
 
 export function Home() {
-  const [, setTick] = useState(0)
-  useEffect(() => {
-    const t = setInterval(() => setTick((n) => n + 1), 30_000)
-    return () => clearInterval(t)
-  }, [])
-  const clans = getClans()
-  const matches = getRecentMatches()
+  const { data, error, loading, reload } = useSiteData()
+  const clans = data?.clans ?? []
+  const matches = data?.matches ?? []
   const topThree = clans.slice(0, 3)
   const status: SeasonStatus = seasonStatus()
   const topClan = clans[0]
@@ -181,12 +209,12 @@ export function Home() {
               Season Standings
             </CardTitle>
             <CardDescription>
-              {topClan && !seasonOver && status !== 'pre' ? (
+              {topClan && topClan.points > 0 && !seasonOver ? (
                 <span className="flex items-center gap-1.5 font-semibold text-foreground">
                   <Crown className="h-4 w-4 text-primary" />
                   {topClan.name} lead the title race with {topClan.points} points.
                 </span>
-              ) : seasonOver && topClan ? (
+              ) : seasonOver && topClan && topClan.points > 0 ? (
                 <span className="flex items-center gap-1.5 font-semibold text-primary">
                   <TrendingUp className="h-4 w-4" /> {topClan.name} clinched the {SEASON_NAME} title!
                 </span>
@@ -196,53 +224,59 @@ export function Home() {
             </CardDescription>
           </CardHeader>
           <CardContent className="px-0 pb-0">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead className="pl-6">#</TableHead>
-                  <TableHead>Clan</TableHead>
-                  <TableHead className="text-center">P</TableHead>
-                  <TableHead className="text-center">W</TableHead>
-                  <TableHead className="text-center">D</TableHead>
-                  <TableHead className="text-center">L</TableHead>
-                  <TableHead className="text-center">SF</TableHead>
-                  <TableHead className="text-center">SA</TableHead>
-                  <TableHead className="text-center">SD</TableHead>
-                  <TableHead className="pr-6 text-right">Pts</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {clans.map((c, i) => {
-                  const sd = c.score_for - c.score_against
-                  return (
-                    <TableRow key={c.id} className={i === 0 ? 'bg-accent/60' : undefined}>
-                      <TableCell className="pl-6 font-mono font-bold text-muted-foreground">{i + 1}</TableCell>
-                      <TableCell>
-                        <Link to={`/clans/${c.id}`} className="flex items-center gap-2.5 hover:underline">
-                          <ClanBadge tag={c.tag} color={c.color} size="sm" />
-                          <span className="flex items-center gap-1.5">
-                            <span className="font-semibold text-foreground">{c.name}</span>
-                            {c.leader_username ? <Crown className="h-3.5 w-3.5 text-primary" /> : null}
+            {loading && clans.length === 0 ? (
+              <LoadingBlock label="Loading standings…" />
+            ) : error && clans.length === 0 ? (
+              <ErrorBlock message={error} onRetry={reload} />
+            ) : (
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead className="pl-6">#</TableHead>
+                    <TableHead>Clan</TableHead>
+                    <TableHead className="text-center">P</TableHead>
+                    <TableHead className="text-center">W</TableHead>
+                    <TableHead className="text-center">D</TableHead>
+                    <TableHead className="text-center">L</TableHead>
+                    <TableHead className="text-center">SF</TableHead>
+                    <TableHead className="text-center">SA</TableHead>
+                    <TableHead className="text-center">SD</TableHead>
+                    <TableHead className="pr-6 text-right">Pts</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {clans.map((c, i) => {
+                    const sd = c.scoreFor - c.scoreAgainst
+                    return (
+                      <TableRow key={c.id} className={i === 0 && c.points > 0 ? 'bg-accent/60' : undefined}>
+                        <TableCell className="pl-6 font-mono font-bold text-muted-foreground">{i + 1}</TableCell>
+                        <TableCell>
+                          <Link to={`/clans/${c.id}`} className="flex items-center gap-2.5 hover:underline">
+                            <ClanBadge tag={c.tag} color={c.color} size="sm" />
+                            <span className="flex items-center gap-1.5">
+                              <span className="font-semibold text-foreground">{c.name}</span>
+                              {c.leader ? <Crown className="h-3.5 w-3.5 text-primary" /> : null}
+                            </span>
+                          </Link>
+                        </TableCell>
+                        <TableCell className="text-center font-mono text-muted-foreground">{c.wins + c.draws + c.losses}</TableCell>
+                        <TableCell className="text-center font-mono">{c.wins}</TableCell>
+                        <TableCell className="text-center font-mono text-muted-foreground">{c.draws}</TableCell>
+                        <TableCell className="text-center font-mono text-muted-foreground">{c.losses}</TableCell>
+                        <TableCell className="text-center font-mono">{c.scoreFor}</TableCell>
+                        <TableCell className="text-center font-mono text-muted-foreground">{c.scoreAgainst}</TableCell>
+                        <TableCell className="text-center font-mono">{sdCell(sd)}</TableCell>
+                        <TableCell className="pr-6 text-right">
+                          <span className="font-mono text-base font-bold" style={{ color: c.color }}>
+                            {c.points}
                           </span>
-                        </Link>
-                      </TableCell>
-                      <TableCell className="text-center font-mono text-muted-foreground">{c.wins + c.draws + c.losses}</TableCell>
-                      <TableCell className="text-center font-mono">{c.wins}</TableCell>
-                      <TableCell className="text-center font-mono text-muted-foreground">{c.draws}</TableCell>
-                      <TableCell className="text-center font-mono text-muted-foreground">{c.losses}</TableCell>
-                      <TableCell className="text-center font-mono">{c.score_for}</TableCell>
-                      <TableCell className="text-center font-mono text-muted-foreground">{c.score_against}</TableCell>
-                      <TableCell className="text-center font-mono">{sdCell(sd)}</TableCell>
-                      <TableCell className="pr-6 text-right">
-                        <span className="font-mono text-base font-bold" style={{ color: c.color }}>
-                          {c.points}
-                        </span>
-                      </TableCell>
-                    </TableRow>
-                  )
-                })}
-              </TableBody>
-            </Table>
+                        </TableCell>
+                      </TableRow>
+                    )
+                  })}
+                </TableBody>
+              </Table>
+            )}
           </CardContent>
         </Card>
 
@@ -252,40 +286,42 @@ export function Home() {
               <Flame className="h-5 w-5 text-primary" />
               Recent 1v1s
             </CardTitle>
-            <CardDescription>Recorded by the season admin. Win 3 · Draw 1 · Loss 0, played to 15.</CardDescription>
+            <CardDescription>Win 3 · Draw 1 · Loss 0, played to 15.</CardDescription>
           </CardHeader>
           <CardContent>
-            {matches.length === 0 ? (
+            {loading && matches.length === 0 ? (
+              <LoadingBlock label="Loading battles…" />
+            ) : matches.length === 0 ? (
               <p className="py-8 text-center text-sm text-muted-foreground">
                 No battles yet — the season hasn't started scoring.
               </p>
             ) : (
               <ul className="space-y-3">
-                {matches.map((m: RecentMatch) => (
-                  <li key={m.id} className="flex items-center gap-3 rounded-lg border border-border bg-background px-3 py-2">
+                {matches.map((m: MatchRow, i: number) => (
+                  <li key={i} className="flex items-center gap-3 rounded-lg border border-border bg-background px-3 py-2">
                     <Target className="h-4 w-4 shrink-0 text-muted-foreground" />
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-sm">
-                        <span className="font-semibold text-foreground">{m.winner_username}</span>
+                        <span className="font-semibold text-foreground">{m.winner}</span>
                         <span className="text-muted-foreground">
                           {' '}
-                          {m.winner_score}–{m.loser_score} {m.loser_username}
+                          {m.winnerScore}–{m.loserScore} {m.loser}
                         </span>
-                        {m.winner_points === m.loser_points ? (
+                        {m.winnerPoints === m.loserPoints ? (
                           <span className="ml-1 rounded bg-muted px-1.5 py-0.5 font-mono text-[10px]">DRAW</span>
                         ) : null}
                       </p>
                       <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                        {m.clan_color ? (
-                          <span className="inline-block h-2 w-2 rounded-full" style={{ backgroundColor: m.clan_color }} />
+                        {m.winnerColor ? (
+                          <span className="inline-block h-2 w-2 rounded-full" style={{ backgroundColor: m.winnerColor }} />
                         ) : null}
-                        {m.clan_name ? `${m.clan_name} +${m.winner_points}` : `+${m.winner_points} (no clan)`}
+                        {m.winnerClan ? `${m.winnerClan} +${m.winnerPoints}` : `+${m.winnerPoints} (no clan)`}
                         {' · '}
-                        {timeAgo(m.played_at)}
+                        {m.date ? formatDate(m.date) : ''}
                       </p>
                     </div>
                     <span className="font-mono text-sm font-bold text-primary">
-                      {m.winner_score}–{m.loser_score}
+                      {m.winnerScore}–{m.loserScore}
                     </span>
                   </li>
                 ))}
@@ -300,8 +336,28 @@ export function Home() {
 
 /* ================= CLANS ================= */
 export function Clans() {
-  const clans = getClans()
-  const signups = signupsOpen()
+  const { data, error, loading, reload } = useSiteData()
+  const clans = data?.clans ?? []
+  const [checkName, setCheckName] = useState('')
+  const [checking, setChecking] = useState(false)
+  const [checkResult, setCheckResult] = useState<{ signedUp: boolean; clan: string | null } | null>(null)
+  const [checkError, setCheckError] = useState<string | null>(null)
+
+  const handleCheck = async (e: FormEvent) => {
+    e.preventDefault()
+    if (!checkName.trim()) return
+    setChecking(true)
+    setCheckResult(null)
+    setCheckError(null)
+    try {
+      setCheckResult(await checkSignup(checkName))
+    } catch (err) {
+      setCheckError(err instanceof Error ? err.message : 'Check failed.')
+    } finally {
+      setChecking(false)
+    }
+  }
+
   return (
     <div className="tt-maze-bg min-h-[calc(100vh-57px)]">
       <div className="mx-auto max-w-6xl px-4 py-10">
@@ -310,82 +366,118 @@ export function Clans() {
             <h1 className="tt-display text-3xl uppercase tracking-wide text-foreground">The Color Clans</h1>
             <p className="mt-1 text-muted-foreground">Ten clans, four seats each. Pick your color and join through its form.</p>
           </div>
-          <Badge variant="secondary" className={signups ? 'bg-green-500/15 text-green-700' : ''}>
-            {signups ? (
-              <>
-                <ShieldCheck className="h-3.5 w-3.5" /> Sign-ups open until 30 Dec
-              </>
-            ) : (
-              <>
-                <Lock className="h-3.5 w-3.5" /> Sign-ups closed
-              </>
-            )}
+          <Badge variant="secondary" className="bg-green-500/15 text-green-700">
+            <ShieldCheck className="h-3.5 w-3.5" /> Sign-ups open
           </Badge>
         </div>
 
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {clans.map((c) => {
-            const full = c.member_count >= c.max_members
-            return (
-              <Card
-                key={c.id}
-                className="tt-clan-accent-border overflow-hidden pt-0 transition-shadow hover:shadow-retool-md"
-                style={{ '--clan-color': c.color } as CSSProperties}
-              >
-                <div className="flex items-center gap-3 px-5 py-4" style={{ background: `linear-gradient(135deg, ${c.color}26, transparent 70%)` }}>
-                  <ClanBadge tag={c.tag} color={c.color} size="md" />
-                  <div className="min-w-0">
-                    <h2 className="flex items-center gap-1.5 truncate text-lg font-bold text-foreground">
-                      {c.name}
-                      {c.leader_username ? <Crown className="h-4 w-4 text-yellow-500" /> : null}
-                    </h2>
-                    <span className="font-mono text-xs tracking-widest" style={{ color: c.color }}>
-                      [{c.tag}]
-                    </span>
-                  </div>
-                </div>
-                <CardContent className="space-y-4">
-                  <div>
-                    <div className="flex items-center justify-between text-xs text-muted-foreground">
-                      <span className="flex items-center gap-1.5">
-                        <Users className="h-3.5 w-3.5" />
-                        {c.member_count}/{c.max_members} members
-                      </span>
-                      <span className={full ? 'font-semibold text-foreground' : ''}>
-                        {full ? (c.leader_username ? 'Leader crowned' : 'Voting for leader') : `${c.max_members - c.member_count} seats left`}
+        {/* Already signed up? */}
+        <Card className="mb-8">
+          <CardContent className="flex flex-col gap-3 py-5 sm:flex-row sm:items-center">
+            <form onSubmit={handleCheck} className="flex flex-1 flex-col gap-3 sm:flex-row sm:items-center">
+              <span className="tt-display flex items-center gap-2 text-sm tracking-wide text-foreground">
+                <Search className="h-4 w-4 text-primary" /> Already signed up? Check here:
+              </span>
+              <div className="flex flex-1 gap-2">
+                <Input
+                  value={checkName}
+                  onChange={(e) => setCheckName(e.target.value)}
+                  placeholder="Your Tank Trouble username"
+                  maxLength={32}
+                />
+                <Button type="submit" disabled={checking || !checkName.trim()}>
+                  {checking ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
+                  Check
+                </Button>
+              </div>
+            </form>
+          </CardContent>
+        </Card>
+        {checkError ? <p className="mb-6 text-sm text-destructive">{checkError}</p> : null}
+        {checkResult ? (
+          <div
+            className={`mb-8 flex items-center gap-2 rounded-lg border px-4 py-3 text-sm font-semibold ${
+              checkResult.signedUp
+                ? 'border-green-600/40 bg-green-500/10 text-green-700'
+                : 'border-amber-500/40 bg-amber-500/10 text-amber-700'
+            }`}
+          >
+            {checkResult.signedUp ? <CheckCircle2 className="h-4 w-4" /> : <XCircle className="h-4 w-4" />}
+            {checkResult.signedUp
+              ? `You've already signed up for the ${checkResult.clan} clan.`
+              : "You haven't signed up yet — pick a color below and hit Join."}
+          </div>
+        ) : null}
+
+        {loading && clans.length === 0 ? (
+          <LoadingBlock label="Loading clans…" />
+        ) : error && clans.length === 0 ? (
+          <ErrorBlock message={error} onRetry={reload} />
+        ) : (
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {clans.map((c) => {
+              const full = c.memberCount >= c.maxMembers
+              return (
+                <Card
+                  key={c.id}
+                  className="tt-clan-accent-border overflow-hidden pt-0 transition-shadow hover:shadow-retool-md"
+                  style={{ '--clan-color': c.color } as CSSProperties}
+                >
+                  <div className="flex items-center gap-3 px-5 py-4" style={{ background: `linear-gradient(135deg, ${c.color}26, transparent 70%)` }}>
+                    <ClanBadge tag={c.tag} color={c.color} size="md" />
+                    <div className="min-w-0">
+                      <h2 className="flex items-center gap-1.5 truncate text-lg font-bold text-foreground">
+                        {c.name}
+                        {c.leader ? <Crown className="h-4 w-4 text-yellow-500" /> : null}
+                      </h2>
+                      <span className="font-mono text-xs tracking-widest" style={{ color: c.color }}>
+                        [{c.tag}]
                       </span>
                     </div>
-                    <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-muted">
-                      <div
-                        className="h-full rounded-full transition-all"
-                        style={{ width: `${Math.min(100, (c.member_count / c.max_members) * 100)}%`, backgroundColor: c.color }}
-                      />
+                  </div>
+                  <CardContent className="space-y-4">
+                    <div>
+                      <div className="flex items-center justify-between text-xs text-muted-foreground">
+                        <span className="flex items-center gap-1.5">
+                          <Users className="h-3.5 w-3.5" />
+                          {c.memberCount}/{c.maxMembers} members
+                        </span>
+                        <span className={full ? 'font-semibold text-foreground' : ''}>
+                          {full ? 'Full' : `${c.maxMembers - c.memberCount} seats left`}
+                        </span>
+                      </div>
+                      <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-muted">
+                        <div
+                          className="h-full rounded-full transition-all"
+                          style={{ width: `${Math.min(100, (c.memberCount / c.maxMembers) * 100)}%`, backgroundColor: c.color }}
+                        />
+                      </div>
                     </div>
-                  </div>
-                  <div className="flex items-center gap-5 text-sm">
-                    <span className="flex items-center gap-1.5 text-muted-foreground">
-                      <Trophy className="h-4 w-4" />
-                      {c.wins} wins
-                    </span>
-                    <span className="ml-auto font-mono text-xl font-bold" style={{ color: c.color }}>
-                      {c.points} pts
-                    </span>
-                  </div>
-                  <div className="flex gap-2">
-                    <Button asChild className="flex-1" style={{ backgroundColor: c.color }}>
-                      <a href={c.formUrl} target="_blank" rel="noreferrer">
-                        Join <Swords className="h-4 w-4" />
-                      </a>
-                    </Button>
-                    <Button asChild variant="outline" className="flex-1">
-                      <Link to={`/clans/${c.id}`}>View clan</Link>
-                    </Button>
-                  </div>
-                </CardContent>
-              </Card>
-            )
-          })}
-        </div>
+                    <div className="flex items-center gap-5 text-sm">
+                      <span className="flex items-center gap-1.5 text-muted-foreground">
+                        <Trophy className="h-4 w-4" />
+                        {c.wins} wins
+                      </span>
+                      <span className="ml-auto font-mono text-xl font-bold" style={{ color: c.color }}>
+                        {c.points} pts
+                      </span>
+                    </div>
+                    <div className="flex gap-2">
+                      <Button asChild className="flex-1" style={{ backgroundColor: c.color }}>
+                        <a href={c.formUrl} target="_blank" rel="noreferrer">
+                          Join <Swords className="h-4 w-4" />
+                        </a>
+                      </Button>
+                      <Button asChild variant="outline" className="flex-1">
+                        <Link to={`/clans/${c.id}`}>View clan</Link>
+                      </Button>
+                    </div>
+                  </CardContent>
+                </Card>
+              )
+            })}
+          </div>
+        )}
       </div>
     </div>
   )
@@ -395,14 +487,25 @@ export function Clans() {
 export function ClanDetailPage() {
   const { clanId } = useParams()
   const id = Number(clanId)
-  const [notice, setNotice] = useState<string | null>(null)
-  const [voter, setVoter] = useState('')
-  const [candidate, setCandidate] = useState('')
-  const [, setTick] = useState(0)
-  const bump = () => setTick((n) => n + 1)
+  const { data, error, loading, reload } = useSiteData()
 
-  const detail = getClanDetail(id)
-  if (!detail.clan) {
+  if (loading && !data) {
+    return (
+      <div className="tt-maze-bg min-h-[calc(100vh-57px)]">
+        <LoadingBlock />
+      </div>
+    )
+  }
+  if (error && !data) {
+    return (
+      <div className="p-10">
+        <ErrorBlock message={error} onRetry={reload} />
+      </div>
+    )
+  }
+
+  const clan = data?.clans.find((c) => c.id === id)
+  if (!clan) {
     return (
       <div className="p-10 text-center">
         <p className="text-muted-foreground">Clan not found.</p>
@@ -415,28 +518,12 @@ export function ClanDetailPage() {
     )
   }
 
-  const { clan, members, matches, votes } = detail
-  const full = members.length >= clan.max_members
-  const leader = clan.leader_username
-  const totalVoteCount = votes.reduce((sum, v) => sum + v.votes, 0)
-
-  const handleVote = (e: FormEvent) => {
-    e.preventDefault()
-    setNotice(null)
-    const res = castLeaderVote({ clanId: id, voterUsername: voter, candidateUsername: candidate })
-    if (res.ok) {
-      setNotice(
-        res.crowned
-          ? `All votes in — ${res.crowned} is crowned clan leader!`
-          : `Vote recorded (${res.votesCast}/${res.memberCount} members have voted).`,
-      )
-      setVoter('')
-      setCandidate('')
-      bump()
-    } else {
-      setNotice(res.error ?? 'Vote failed.')
-    }
-  }
+  const members = (data?.members ?? []).filter((m) => m.clan.toLowerCase() === clan.name.toLowerCase())
+  const matches = (data?.matches ?? []).filter(
+    (m) => m.winnerClan === clan.name || m.loserClan === clan.name,
+  )
+  const full = members.length >= clan.maxMembers
+  const leader = clan.leader
 
   return (
     <div className="tt-maze-bg min-h-[calc(100vh-57px)]">
@@ -460,92 +547,18 @@ export function ClanDetailPage() {
                 ) : null}
               </h1>
               <p className="font-mono text-sm tracking-widest" style={{ color: clan.color }}>
-                [{clan.tag}] · founded {formatDate(clan.created_at)}
+                [{clan.tag}]
               </p>
-              {clan.description ? <p className="mt-1 text-muted-foreground">{clan.description}</p> : null}
             </div>
-            {full ? <Badge variant="secondary" className="bg-yellow-500/15 text-yellow-700">Clan full — leadership vote open</Badge> : null}
+            {full ? <Badge variant="secondary" className="bg-yellow-500/15 text-yellow-700">Clan full</Badge> : null}
           </div>
         </Card>
 
         <div className="mt-6 grid grid-cols-3 gap-3">
           <StatTile label="Points" value={clan.points} icon={<Star className="h-3.5 w-3.5" />} />
-          <StatTile label="Members" value={`${members.length}/${clan.max_members}`} icon={<Users className="h-3.5 w-3.5" />} />
+          <StatTile label="Members" value={`${members.length}/${clan.maxMembers}`} icon={<Users className="h-3.5 w-3.5" />} />
           <StatTile label="1v1 wins" value={clan.wins} icon={<Trophy className="h-3.5 w-3.5" />} />
         </div>
-
-        {full ? (
-          <Card className="mt-6 border-yellow-500/40">
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <Vote className="h-5 w-5 text-yellow-500" /> Leadership vote
-              </CardTitle>
-              <CardDescription>
-                The clan is full — members elect a leader. {totalVoteCount}/{members.length} votes cast so far.
-                {leader ? ' A leader has been crowned; further votes still count.' : ''}
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="grid gap-6 md:grid-cols-2">
-              <div className="space-y-2">
-                {votes.length === 0 ? (
-                  <p className="py-4 text-center text-sm text-muted-foreground">No votes cast yet.</p>
-                ) : (
-                  votes.map((v) => {
-                    const share = totalVoteCount > 0 ? (v.votes / totalVoteCount) * 100 : 0
-                    const isLeader = v.candidate_username === leader
-                    return (
-                      <div key={v.candidate_username}>
-                        <div className="flex items-center justify-between text-sm">
-                          <span className="flex items-center gap-1.5 font-mono font-semibold text-foreground">
-                            {isLeader ? <Crown className="h-4 w-4 text-yellow-500" /> : null}
-                            {v.candidate_username}
-                          </span>
-                          <span className="font-mono text-xs text-muted-foreground">
-                            {v.votes} vote{v.votes === 1 ? '' : 's'}
-                          </span>
-                        </div>
-                        <div className="mt-1 h-2 overflow-hidden rounded-full bg-muted">
-                          <div className="h-full rounded-full bg-yellow-500" style={{ width: `${share}%` }} />
-                        </div>
-                      </div>
-                    )
-                  })
-                )}
-              </div>
-              <form onSubmit={handleVote} className="space-y-3 self-start rounded-lg border border-border bg-background p-4">
-                <p className="text-sm font-semibold text-foreground">Cast your vote</p>
-                <div className="space-y-2">
-                  <Label htmlFor="voter">I am (member)</Label>
-                  <Select id="voter" value={voter} onChange={(e) => setVoter(e.target.value)}>
-                    <option value="">Choose…</option>
-                    {members.map((m) => (
-                      <option key={m.username} value={m.username}>
-                        {m.username}
-                      </option>
-                    ))}
-                  </Select>
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor="candidate">I vote for</Label>
-                  <Select id="candidate" value={candidate} onChange={(e) => setCandidate(e.target.value)}>
-                    <option value="">Choose…</option>
-                    {members.map((m) => (
-                      <option key={m.username} value={m.username}>
-                        {m.username}
-                      </option>
-                    ))}
-                  </Select>
-                </div>
-                <Button type="submit" className="w-full" disabled={!voter || !candidate || voter === candidate}>
-                  <Vote className="h-4 w-4" /> Cast vote
-                </Button>
-                {voter && candidate && voter === candidate ? (
-                  <p className="text-xs text-muted-foreground">You can't vote for yourself.</p>
-                ) : null}
-              </form>
-            </CardContent>
-          </Card>
-        ) : null}
 
         <div className="mt-6 grid gap-6 lg:grid-cols-2">
           <Card>
@@ -554,7 +567,7 @@ export function ClanDetailPage() {
                 <Users className="h-5 w-5 text-primary" /> Roster
               </CardTitle>
               <CardDescription>
-                {members.length}/{clan.max_members} seats filled.
+                {members.length}/{clan.maxMembers} seats filled.
               </CardDescription>
             </CardHeader>
             <CardContent>
@@ -568,7 +581,7 @@ export function ClanDetailPage() {
                         {m.username === leader ? <Crown className="h-4 w-4 text-yellow-500" /> : null}
                         {m.username}
                       </span>
-                      <span className="text-xs text-muted-foreground">joined {formatDate(m.joined_at)}</span>
+                      {m.joined ? <span className="text-xs text-muted-foreground">joined {formatDate(m.joined)}</span> : null}
                     </li>
                   ))}
                 </ul>
@@ -579,27 +592,21 @@ export function ClanDetailPage() {
           <Card>
             <CardHeader>
               <CardTitle className="flex items-center gap-2">
-                <Clock className="h-5 w-5 text-primary" /> Join this clan
+                <ShieldCheck className="h-5 w-5 text-primary" /> Join this clan
               </CardTitle>
               <CardDescription>
-                {signupsOpen()
-                  ? full
-                    ? 'This clan is full — pick another color.'
-                    : 'Seats are filled through the sign-up form.'
-                  : 'Sign-ups are currently closed.'}
+                {full ? 'This clan is full — pick another color.' : 'Seats are filled through the sign-up form.'}
               </CardDescription>
             </CardHeader>
             <CardContent>
-              {signupsOpen() && !full ? (
+              {full ? (
+                <p className="py-2 text-center text-sm text-muted-foreground">This clan is full.</p>
+              ) : (
                 <Button asChild className="w-full" style={{ backgroundColor: clan.color }}>
                   <a href={clan.formUrl} target="_blank" rel="noreferrer">
                     Open the {clan.name} sign-up form
                   </a>
                 </Button>
-              ) : (
-                <p className="py-2 text-center text-sm text-muted-foreground">
-                  {full ? 'This clan is full.' : 'Sign-ups are closed right now.'}
-                </p>
               )}
             </CardContent>
           </Card>
@@ -610,27 +617,27 @@ export function ClanDetailPage() {
             <CardTitle className="flex items-center gap-2">
               <Swords className="h-5 w-5 text-primary" /> Battle history
             </CardTitle>
-            <CardDescription>Every 1v1 this clan has played, newest first.</CardDescription>
+            <CardDescription>Every 1v1 involving this clan, newest first.</CardDescription>
           </CardHeader>
           <CardContent>
             {matches.length === 0 ? (
               <p className="py-6 text-center text-sm text-muted-foreground">No battles recorded yet.</p>
             ) : (
               <ul className="divide-y divide-border">
-                {matches.map((m) => (
-                  <li key={m.id} className="flex items-center justify-between gap-3 py-2.5">
+                {matches.map((m, i) => (
+                  <li key={i} className="flex items-center justify-between gap-3 py-2.5">
                     <span className="truncate text-sm text-foreground">
-                      <span className="font-mono font-semibold">{m.winner_username}</span>
+                      <span className="font-mono font-semibold">{m.winner}</span>
                       <span className="text-muted-foreground">
                         {' '}
-                        {m.winner_score}–{m.loser_score} {m.loser_username}
-                        {m.winner_points === m.loser_points ? ' (draw)' : ''}
+                        {m.winnerScore}–{m.loserScore} {m.loser}
+                        {m.winnerPoints === m.loserPoints ? ' (draw)' : ''}
                       </span>
                     </span>
                     <span className="flex shrink-0 items-center gap-3 text-xs text-muted-foreground">
-                      {timeAgo(m.played_at)}
+                      {m.date ? formatDate(m.date) : ''}
                       <span className="font-mono text-sm font-bold" style={{ color: clan.color }}>
-                        +{m.winner_points}
+                        {m.winnerClan === clan.name ? `+${m.winnerPoints}` : `+${m.loserPoints}`}
                       </span>
                     </span>
                   </li>
@@ -647,13 +654,13 @@ export function ClanDetailPage() {
 /* ================= ADMIN ================= */
 export function Admin() {
   const { unlocked } = useAdmin()
+  const { data, reload } = useSiteData()
   const [player1, setPlayer1] = useState('')
   const [player2, setPlayer2] = useState('')
   const [score1, setScore1] = useState(0)
   const [score2, setScore2] = useState(0)
-  const [matchResult, setMatchResult] = useState<ReturnType<typeof reportMatch> | null>(null)
-  const [, setTick] = useState(0)
-  const bump = () => setTick((n) => n + 1)
+  const [busy, setBusy] = useState(false)
+  const [matchResult, setMatchResult] = useState<{ ok: boolean; error?: string; isDraw?: boolean; winnerName?: string; loserName?: string; winnerScore?: number; loserScore?: number; winnerClanName?: string | null } | null>(null)
 
   if (!unlocked) {
     return (
@@ -670,27 +677,34 @@ export function Admin() {
     )
   }
 
-  const clans = getClans()
-  const matches = getRecentMatches()
+  const clans = data?.clans ?? []
+  const matches = data?.matches ?? []
 
-  const handleMatch = (e: FormEvent) => {
+  const handleMatch = async (e: FormEvent) => {
     e.preventDefault()
     setMatchResult(null)
-    const res = reportMatch({
-      password: 'ANDREY3',
-      player1Username: player1,
-      player1Score: score1,
-      player2Username: player2,
-      player2Score: score2,
-    })
-    setMatchResult(res)
-    if (res.ok) {
-      setPlayer1('')
-      setPlayer2('')
-      setScore1(0)
-      setScore2(0)
+    setBusy(true)
+    try {
+      const res = await reportMatch({
+        password: ADMIN_PASSWORD,
+        player1Username: player1,
+        player1Score: score1,
+        player2Username: player2,
+        player2Score: score2,
+      })
+      setMatchResult(res)
+      if (res.ok) {
+        setPlayer1('')
+        setPlayer2('')
+        setScore1(0)
+        setScore2(0)
+        reload()
+      }
+    } catch (err) {
+      setMatchResult({ ok: false, error: err instanceof Error ? err.message : 'Recording failed.' })
+    } finally {
+      setBusy(false)
     }
-    bump()
   }
 
   return (
@@ -702,7 +716,7 @@ export function Admin() {
           </span>
           <div>
             <h1 className="font-mono text-2xl font-black uppercase tracking-wide text-foreground">Admin panel</h1>
-            <p className="text-sm text-muted-foreground">Record season results.</p>
+            <p className="text-sm text-muted-foreground">Record season results. New members: add a row in the Members tab of the Google Sheet.</p>
           </div>
         </div>
 
@@ -712,7 +726,7 @@ export function Admin() {
               <Swords className="h-5 w-5 text-primary" /> Record a 1v1
             </CardTitle>
             <CardDescription>
-              Win = 3 points · Draw = 1 point · Loss = 0 points. Every 1v1 must be played to 15. Monthly cap: {MONTHLY_MATCH_CAP} counted 1v1s per player.
+              Win = 3 points · Draw = 1 point · Loss = 0 points. Every 1v1 must be played to 15. This writes straight into the Matches tab of the Google Sheet.
             </CardDescription>
           </CardHeader>
           <CardContent>
@@ -722,7 +736,7 @@ export function Admin() {
                   matchResult.isDraw ? 'border-amber-500/40 bg-amber-500/10' : 'border-green-600/40 bg-green-500/10'
                 }`}
               >
-                <span className="mt-0.5 text-green-600"><Check className="h-5 w-5" /></span>
+                <span className="mt-0.5 text-green-600">✓</span>
                 <p className="text-sm font-semibold text-foreground">
                   {matchResult.isDraw
                     ? `Draw ${matchResult.winnerScore}-${matchResult.loserScore} · both clans +1 point`
@@ -757,40 +771,26 @@ export function Admin() {
                 </div>
               </div>
               <p className="text-xs text-muted-foreground">First to 15 wins (15–0 up to 15–14). A draw is only valid at 15–15.</p>
-              <Button type="submit" className="w-full">
-                <Swords className="h-4 w-4" /> Record result
+              <Button type="submit" className="w-full" disabled={busy}>
+                {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Swords className="h-4 w-4" />}
+                {busy ? 'Recording…' : 'Record result'}
               </Button>
             </form>
 
             <div className="mt-6 border-t border-border pt-4">
-              <p className="mb-2 text-xs uppercase tracking-wide text-muted-foreground">Current standings check</p>
+              <p className="mb-2 text-xs uppercase tracking-wide text-muted-foreground">Current standings</p>
               <ul className="grid gap-1 sm:grid-cols-2">
                 {clans.map((c) => (
                   <li key={c.id} className="flex items-center gap-2 text-sm">
                     <span className="inline-block h-2.5 w-2.5 rounded-full" style={{ backgroundColor: c.color }} />
                     <span className="font-semibold text-foreground">{c.name}</span>
-                    <span className="ml-auto font-mono text-muted-foreground">{c.points} pts</span>
+                    <span className="ml-auto font-mono text-muted-foreground">
+                      {c.points} pts · {c.memberCount}/{c.maxMembers}
+                    </span>
                   </li>
                 ))}
               </ul>
             </div>
-
-            {matches.length > 0 ? (
-              <ul className="mt-6 divide-y divide-border border-t border-border pt-2">
-                {matches.slice(0, 5).map((m) => (
-                  <li key={m.id} className="flex items-center justify-between gap-2 py-2 text-sm">
-                    <span className="truncate">
-                      <span className="font-mono font-semibold text-foreground">{m.winner_username}</span>
-                      <span className="text-muted-foreground">
-                        {' '}
-                        {m.winner_score}–{m.loser_score} {m.loser_username}
-                      </span>
-                    </span>
-                    <span className="font-mono text-xs text-muted-foreground">{timeAgo(m.played_at)}</span>
-                  </li>
-                ))}
-              </ul>
-            ) : null}
           </CardContent>
         </Card>
       </div>

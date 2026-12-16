@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useState } from 'react'
-import type { ReactNode } from 'react'
+import type { FormEvent, ReactNode } from 'react'
 import { Link, NavLink, useLocation } from 'react-router-dom'
-import { Users, Trophy, ScrollText, CalendarClock, Lock, LockOpen, ShieldCheck } from 'lucide-react'
+import { Users, Trophy, CalendarClock, Lock, LockOpen, ShieldCheck } from 'lucide-react'
 import { cn, Button, Dialog, Input, Label } from './ui'
 import { SEASON_NAME, seasonStatus, countdown, SIGNUP_CLOSE, SEASON_START, ADMIN_PASSWORD } from './data'
 
@@ -115,13 +115,6 @@ export function NavBar() {
               </NavLink>
             )
           })}
-          <Link
-            to="/apply"
-            className="ml-2 inline-flex h-9 items-center gap-2 rounded-full bg-primary px-4 text-sm font-bold text-primary-foreground hover:bg-primary/90"
-          >
-            <ScrollText className="h-4 w-4" />
-            Sign up
-          </Link>
         </nav>
       </div>
     </header>
@@ -135,7 +128,7 @@ export function Footer() {
   const [password, setPassword] = useState('')
   const [error, setError] = useState<string | null>(null)
 
-  const handleUnlock = (e: React.FormEvent) => {
+  const handleUnlock = (e: FormEvent) => {
     e.preventDefault()
     const res = unlock(password)
     if (res.ok) {
@@ -182,7 +175,7 @@ export function Footer() {
             <Lock className="h-4 w-4" /> Admin login
           </>
         }
-        description="Unlock the admin panel to record 1v1 results and assign recruits to clans."
+        description="Unlock the admin panel to record 1v1 results."
       >
         <form onSubmit={handleUnlock} className="space-y-4">
           {error ? <p className="text-sm text-destructive">{error}</p> : null}

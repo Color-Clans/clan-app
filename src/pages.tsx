@@ -1,23 +1,21 @@
 import { useEffect, useState } from 'react'
-import type { CSSProperties, FormEvent } from 'react'
-import { Link, useParams, useSearchParams } from 'react-router-dom'
+import type { CSSProperties, FormEvent, ReactNode } from 'react'
+import { Link, useParams } from 'react-router-dom'
 import {
-  Users, Trophy, Star, Check, X, Swords, ArrowLeft, Crown, ShieldCheck, ShieldAlert,
-  Vote, Clock, Flame, Target, Medal, TrendingUp, ScrollText, Send, Search, Lock,
-   Loader2, Copy, ExternalLink, CalendarClock,
+  Users, Trophy, Star, Check, Swords, ArrowLeft, Crown, ShieldCheck, Vote, Clock, Flame, Target,
+  Medal, TrendingUp, Lock, Loader2, CalendarClock,
 } from 'lucide-react'
 import {
   Badge, Button, Card, CardContent, CardDescription, CardHeader, CardTitle,
-  Checkbox, Input, Label, Select, Table, TableBody, TableCell, TableHead, TableHeader, TableRow, Textarea,
+  Input, Label, Select, Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from './ui'
 import { useAdmin } from './shell'
 import {
-  applyToClan, adminAction, castLeaderVote, formatDate, getClanDetail, getClans,
-  getPendingApplications, getRecentMatches, MIN_ACCOUNT_AGE_DAYS, MONTHLY_MATCH_CAP,
-  reportMatch, seasonStatus, countdown, SEASON_NAME, SERVERS, signupsOpen, SIGNUP_CLOSE,
-  SEASON_START, SEASON_END, SIGNUP_THREAD_URL, timeAgo, verifyPlayer,
+  castLeaderVote, formatDate, getClanDetail, getClans, getRecentMatches,
+  MONTHLY_MATCH_CAP, reportMatch, seasonStatus, countdown, SEASON_NAME,
+  signupsOpen, SIGNUP_CLOSE, SEASON_START, SEASON_END, timeAgo,
 } from './data'
-import type { Clan, Profile, RecentMatch, SeasonStatus } from './data'
+import type { RecentMatch, SeasonStatus } from './data'
 
 /* ---- Shared bits ---- */
 function ClanBadge({ tag, color, size = 'md', className }: { tag: string; color: string; size?: 'sm' | 'md' | 'lg'; className?: string }) {
@@ -44,7 +42,7 @@ function LoadingBlock({ label = 'Loading…' }: { label?: string }) {
   )
 }
 
-function StatTile({ label, value, icon }: { label: string; value: string | number; icon?: React.ReactNode }) {
+function StatTile({ label, value, icon }: { label: string; value: string | number; icon?: ReactNode }) {
   return (
     <div className="flex flex-col items-center rounded-lg border border-border bg-card px-4 py-3">
       <span className="flex items-center gap-1.5 text-xs uppercase tracking-wide text-muted-foreground">
@@ -103,7 +101,6 @@ function sdCell(value: number) {
 }
 
 export function Home() {
-  // Data lives in the local store — a tick forces a re-read after admin edits.
   const [, setTick] = useState(0)
   useEffect(() => {
     const t = setInterval(() => setTick((n) => n + 1), 30_000)
@@ -129,9 +126,8 @@ export function Home() {
               <span className="tt-gold-text">Gold</span> or nothing.
             </h1>
             <p className="mx-auto mt-4 max-w-xl text-muted-foreground">
-              Ten color clans, four seats each, verified veterans only. Each member's first 5 1v1s
-              per month feed the clan total — at the end of the year, the color with the most
-              points clinches the title.
+              Ten color clans, four seats each. Each member's first 5 1v1s per month feed the clan
+              total — at the end of the year, the color with the most points clinches the title.
             </p>
             <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
               <Button asChild size="lg" className="rounded-full font-bold">
@@ -140,12 +136,13 @@ export function Home() {
                   Browse clans
                 </Link>
               </Button>
-              <Button asChild size="lg" variant="outline" className="rounded-full">
-                <Link to="/apply">
-                  <Swords className="h-4 w-4" />
-                  Sign up for a clan
-                </Link>
-              </Button>
+              {topThree[0] ? (
+                <Button asChild size="lg" variant="outline" className="rounded-full">
+                  <a href={topThree[0].formUrl} target="_blank" rel="noreferrer">
+                    Join a clan
+                  </a>
+                </Button>
+              ) : null}
             </div>
           </div>
 
@@ -311,9 +308,7 @@ export function Clans() {
         <div className="mb-8 flex flex-wrap items-end justify-between gap-3">
           <div>
             <h1 className="tt-display text-3xl uppercase tracking-wide text-foreground">The Color Clans</h1>
-            <p className="mt-1 text-muted-foreground">
-              Ten clans, four seats each. Verified veterans only — account must be 1+ years old.
-            </p>
+            <p className="mt-1 text-muted-foreground">Ten clans, four seats each. Pick your color and join through its form.</p>
           </div>
           <Badge variant="secondary" className={signups ? 'bg-green-500/15 text-green-700' : ''}>
             {signups ? (
@@ -377,18 +372,11 @@ export function Clans() {
                     </span>
                   </div>
                   <div className="flex gap-2">
-                    {signups && !full ? (
-                      <Button asChild className="flex-1" style={{ backgroundColor: c.color }}>
-                        <Link to={`/apply?clan=${c.id}`}>
-                          Sign up <Swords className="h-4 w-4" />
-                        </Link>
-                      </Button>
-                    ) : (
-                      <Button className="flex-1 opacity-60" variant="secondary" disabled>
-                        <Lock className="h-4 w-4" />
-                        {full ? 'Full' : 'Sign-ups closed'}
-                      </Button>
-                    )}
+                    <Button asChild className="flex-1" style={{ backgroundColor: c.color }}>
+                      <a href={c.formUrl} target="_blank" rel="noreferrer">
+                        Join <Swords className="h-4 w-4" />
+                      </a>
+                    </Button>
                     <Button asChild variant="outline" className="flex-1">
                       <Link to={`/clans/${c.id}`}>View clan</Link>
                     </Button>
@@ -407,14 +395,13 @@ export function Clans() {
 export function ClanDetailPage() {
   const { clanId } = useParams()
   const id = Number(clanId)
-  const { unlocked } = useAdmin()
   const [notice, setNotice] = useState<string | null>(null)
   const [voter, setVoter] = useState('')
   const [candidate, setCandidate] = useState('')
   const [, setTick] = useState(0)
   const bump = () => setTick((n) => n + 1)
 
-  const detail = getClanDetail(id, unlocked ? 'x' : null)
+  const detail = getClanDetail(id)
   if (!detail.clan) {
     return (
       <div className="p-10 text-center">
@@ -428,7 +415,7 @@ export function ClanDetailPage() {
     )
   }
 
-  const { clan, members, applications, matches, votes } = detail
+  const { clan, members, matches, votes } = detail
   const full = members.length >= clan.max_members
   const leader = clan.leader_username
   const totalVoteCount = votes.reduce((sum, v) => sum + v.votes, 0)
@@ -449,13 +436,6 @@ export function ClanDetailPage() {
     } else {
       setNotice(res.error ?? 'Vote failed.')
     }
-  }
-
-  const handleReview = (applicationId: number, action: 'assign' | 'reject') => {
-    setNotice(null)
-    const res = adminAction({ password: 'ANDREY3', applicationId, action, clanId: action === 'assign' ? id : undefined })
-    setNotice(res.ok ? (res.action === 'assigned' ? `Assigned to ${res.clanName}.` : 'Application rejected.') : res.error ?? 'Failed.')
-    bump()
   }
 
   return (
@@ -596,57 +576,33 @@ export function ClanDetailPage() {
             </CardContent>
           </Card>
 
-          {unlocked ? (
-            <Card>
-              <CardHeader>
-                <CardTitle>Applications</CardTitle>
-                <CardDescription>Players waiting for verification in the Color Labs thread.</CardDescription>
-              </CardHeader>
-              <CardContent>
-                {notice ? <p className="mb-3 text-sm text-primary">{notice}</p> : null}
-                {applications.length === 0 ? (
-                  <p className="py-6 text-center text-sm text-muted-foreground">No applications yet.</p>
-                ) : (
-                  <ul className="space-y-3">
-                    {applications.map((a) => (
-                      <li key={a.id} className="rounded-lg border border-border bg-background p-3">
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="font-mono text-sm font-semibold text-foreground">{a.username}</span>
-                          {a.status === 'pending' ? (
-                            <div className="flex gap-2">
-                              <Button size="sm" className="h-8 px-2" onClick={() => handleReview(a.id, 'assign')}>
-                                <Check className="h-4 w-4" /> Assign here
-                              </Button>
-                              <Button size="sm" variant="outline" className="h-8 px-2 text-destructive hover:text-destructive" onClick={() => handleReview(a.id, 'reject')}>
-                                <X className="h-4 w-4" /> Reject
-                              </Button>
-                            </div>
-                          ) : (
-                            <Badge variant="secondary" className={a.status === 'assigned' ? 'bg-green-500/15 text-green-700' : 'bg-red-500/10 text-red-700'}>
-                              {a.status}
-                            </Badge>
-                          )}
-                        </div>
-                        <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
-                          {a.leader_interest ? (
-                            <span className="flex items-center gap-1 font-semibold text-primary">
-                              <Crown className="h-3 w-3" /> Leader candidate
-                            </span>
-                          ) : null}
-                          {a.main_server ? <span className="rounded-full bg-muted px-2 py-0.5 font-mono">{a.main_server}</span> : null}
-                          <span>
-                            {a.rank_name} · Level {a.level}
-                          </span>
-                          <span>· applied {timeAgo(a.created_at)}</span>
-                        </p>
-                        {a.message ? <p className="mt-2 text-sm text-muted-foreground">“{a.message}”</p> : null}
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </CardContent>
-            </Card>
-          ) : null}
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <Clock className="h-5 w-5 text-primary" /> Join this clan
+              </CardTitle>
+              <CardDescription>
+                {signupsOpen()
+                  ? full
+                    ? 'This clan is full — pick another color.'
+                    : 'Seats are filled through the sign-up form.'
+                  : 'Sign-ups are currently closed.'}
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              {signupsOpen() && !full ? (
+                <Button asChild className="w-full" style={{ backgroundColor: clan.color }}>
+                  <a href={clan.formUrl} target="_blank" rel="noreferrer">
+                    Open the {clan.name} sign-up form
+                  </a>
+                </Button>
+              ) : (
+                <p className="py-2 text-center text-sm text-muted-foreground">
+                  {full ? 'This clan is full.' : 'Sign-ups are closed right now.'}
+                </p>
+              )}
+            </CardContent>
+          </Card>
         </div>
 
         <Card className="mt-6">
@@ -654,11 +610,11 @@ export function ClanDetailPage() {
             <CardTitle className="flex items-center gap-2">
               <Swords className="h-5 w-5 text-primary" /> Battle history
             </CardTitle>
-            <CardDescription>Every 1v1 this clan has won, newest first.</CardDescription>
+            <CardDescription>Every 1v1 this clan has played, newest first.</CardDescription>
           </CardHeader>
           <CardContent>
             {matches.length === 0 ? (
-              <p className="py-6 text-center text-sm text-muted-foreground">No wins recorded yet.</p>
+              <p className="py-6 text-center text-sm text-muted-foreground">No battles recorded yet.</p>
             ) : (
               <ul className="divide-y divide-border">
                 {matches.map((m) => (
@@ -688,294 +644,9 @@ export function ClanDetailPage() {
   )
 }
 
-/* ================= APPLY ================= */
-export function Apply() {
-  const [searchParams, setSearchParams] = useSearchParams()
-  const clans = getClans()
-  const [clanId, setClanId] = useState('')
-  const [usernameInput, setUsernameInput] = useState('')
-  const [message, setMessage] = useState('')
-  const [leaderInterest, setLeaderInterest] = useState(false)
-  const [mainServer, setMainServer] = useState('')
-  const [verifying, setVerifying] = useState(false)
-  const [profile, setProfile] = useState<Profile | null>(null)
-  const [verifyError, setVerifyError] = useState<string | null>(null)
-  const [result, setResult] = useState<{ ok: boolean; error?: string; clanName?: string } | null>(null)
-  const [copied, setCopied] = useState(false)
-
-  useEffect(() => {
-    const preselect = searchParams.get('clan')
-    if (preselect) setClanId(preselect)
-    else if (clans.length > 0) setClanId(String(clans[0]!.id))
-  }, [searchParams, clans])
-
-  const signups = signupsOpen()
-  const eligible = Boolean(profile)
-
-  const handleVerify = (e: FormEvent) => {
-    e.preventDefault()
-    if (!usernameInput.trim()) return
-    setVerifying(true)
-    setVerifyError(null)
-    setResult(null)
-    setTimeout(() => {
-      const res = verifyPlayer(usernameInput.trim())
-      setVerifying(false)
-      if (res.ok && res.profile) setProfile(res.profile)
-      else setVerifyError(res.error ?? 'Verification failed.')
-    }, 600)
-  }
-
-  const resetVerification = () => {
-    setProfile(null)
-    setUsernameInput('')
-    setResult(null)
-  }
-
-  const handleSubmit = (e: FormEvent) => {
-    e.preventDefault()
-    if (!profile) return
-    setResult(null)
-    setResult(applyToClan({ clanId: Number(clanId), username: profile.username, message, leaderInterest, mainServer }))
-  }
-
-  const forumPost = `${profile?.username ?? ''} - confirmed`
-
-  if (result?.ok) {
-    return (
-      <div className="tt-maze-bg flex min-h-[calc(100vh-57px)] items-center justify-center px-4">
-        <Card className="max-w-md">
-          <CardContent className="flex flex-col items-center gap-4 py-10 text-center">
-            <span className="flex h-14 w-14 items-center justify-center rounded-full bg-amber-500/15">
-              <Clock className="h-7 w-7 text-amber-600" />
-            </span>
-            <h1 className="text-2xl font-bold text-foreground">Pending verification</h1>
-            <p className="text-muted-foreground">
-              Applied for <span className="font-semibold text-foreground">{result.clanName}</span> as{' '}
-              <span className="font-mono font-semibold text-foreground">{profile?.username}</span>.
-            </p>
-            <div className="w-full rounded-lg border border-border bg-background p-4 text-left">
-              <p className="text-sm font-semibold text-foreground">One last step:</p>
-              <p className="mt-1 text-sm text-muted-foreground">
-                Post exactly this in the{' '}
-                <a href={SIGNUP_THREAD_URL} target="_blank" rel="noreferrer" className="font-semibold text-primary underline underline-offset-2">
-                  sign-up thread
-                </a>{' '}
-                on the Tank Trouble forum:
-              </p>
-              <div className="mt-2 flex items-center gap-2 rounded-md border border-border bg-muted/60 px-3 py-2">
-                <code className="min-w-0 flex-1 truncate font-mono text-sm font-bold text-foreground">{forumPost}</code>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  onClick={async () => {
-                    try {
-                      await navigator.clipboard.writeText(forumPost)
-                      setCopied(true)
-                      setTimeout(() => setCopied(false), 2000)
-                    } catch {
-                      setCopied(false)
-                    }
-                  }}
-                >
-                  <Copy className="h-3.5 w-3.5" />
-                  {copied ? 'Copied' : 'Copy'}
-                </Button>
-              </div>
-              <a href={SIGNUP_THREAD_URL} target="_blank" rel="noreferrer" className="mt-2 flex items-center gap-1 text-xs font-semibold text-primary hover:underline">
-                <ExternalLink className="h-3 w-3" /> Open the thread
-              </a>
-            </div>
-            <p className="rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm font-medium text-amber-700">
-              Pending verification — come back later to see the results! !Warning! you might not be assigned to the color you applied for.
-            </p>
-            <Button asChild variant="outline">
-              <Link to="/clans">Back to all clans</Link>
-            </Button>
-          </CardContent>
-        </Card>
-      </div>
-    )
-  }
-
-  const selected = clans.find((c) => String(c.id) === clanId)
-
-  return (
-    <div className="tt-maze-bg min-h-[calc(100vh-57px)]">
-      <div className="mx-auto max-w-xl px-4 py-10">
-        <div className="mb-6 text-center">
-          <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl bg-primary text-primary-foreground">
-            <ScrollText className="h-6 w-6" />
-          </span>
-          <h1 className="tt-display mt-3 text-2xl uppercase tracking-wide text-foreground">Sign up for a clan</h1>
-          <p className="mt-1 text-sm text-muted-foreground">
-            {SEASON_NAME} · every recruit is verified before applying.
-          </p>
-        </div>
-
-        {!signups ? (
-          <Card className="border-amber-500/40">
-            <CardContent className="flex flex-col items-center gap-3 py-10 text-center">
-              <Lock className="h-10 w-10 text-amber-500" />
-              <h2 className="text-lg font-bold text-foreground">Sign-ups are closed</h2>
-              <p className="max-w-sm text-sm text-muted-foreground">
-                Clan sign-ups are only open 14–30 December. Once every clan is full, members vote for a leader and the season begins 1 January.
-              </p>
-              <Button asChild variant="outline" className="mt-2">
-                <Link to="/clans">Browse the clans</Link>
-              </Button>
-            </CardContent>
-          </Card>
-        ) : (
-          <Card>
-            <CardHeader>
-              <CardTitle className="tt-display tracking-wide">Verify your tank</CardTitle>
-              <CardDescription>
-                Type your Tank Trouble username — we check your profile and confirm your account is at least{' '}
-                {MIN_ACCOUNT_AGE_DAYS / 365} year old.
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-5">
-              {!eligible ? (
-                <form onSubmit={handleVerify} className="space-y-3">
-                  {verifyError ? (
-                    <p className="flex items-start gap-2 rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive">
-                      <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0" />
-                      {verifyError}
-                    </p>
-                  ) : null}
-                  <div className="flex gap-2">
-                    <div className="relative flex-1">
-                      <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-                      <Input className="pl-9" value={usernameInput} onChange={(e) => setUsernameInput(e.target.value)} maxLength={32} required />
-                    </div>
-                    <Button type="submit" disabled={verifying || !usernameInput.trim()}>
-                      {verifying ? <Loader2 className="h-4 w-4 animate-spin" /> : <Search className="h-4 w-4" />}
-                      {verifying ? 'Checking…' : 'Verify'}
-                    </Button>
-                  </div>
-                </form>
-              ) : null}
-
-              {profile ? (
-                <div className="tt-dossier rounded-lg border-2 border-dashed border-border bg-card p-4">
-                  <div className="flex items-start gap-4">
-                    <div className="flex flex-col items-center gap-1">
-                      <div className="flex h-24 w-24 items-center justify-center rounded-xl bg-muted text-4xl ring-2 ring-primary shadow-retool-md">
-                        🛡️
-                      </div>
-                      <span className="font-mono text-[9px] uppercase tracking-widest text-muted-foreground">Tank ID photo</span>
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-2">
-                        <h3 className="truncate font-mono text-lg font-bold text-foreground">{profile.username}</h3>
-                        <span className="tt-stamp rounded border-2 border-green-600/60 px-1.5 py-0.5 text-[10px] font-black uppercase text-green-600">Verified</span>
-                      </div>
-                      <p className="font-mono text-xs text-muted-foreground">
-                        #{profile.playerId} · Level {profile.level} ({profile.xp} XP) · {profile.rankName}
-                      </p>
-                      <p className="mt-1 text-xs text-muted-foreground">
-                        Account created <span className="font-semibold text-foreground">{profile.createdRaw}</span> · {profile.ageDays} days old
-                      </p>
-                    </div>
-                  </div>
-                  <div className="mt-3 flex items-center justify-between gap-2 border-t border-dashed border-border pt-3">
-                    <span className="flex items-center gap-1.5 text-xs font-semibold text-green-700">
-                      <ShieldCheck className="h-4 w-4" /> Account age check passed — eligible to enlist
-                    </span>
-                    <Button variant="ghost" size="sm" onClick={resetVerification}>
-                      Not you?
-                    </Button>
-                  </div>
-                </div>
-              ) : null}
-
-              {eligible && profile ? (
-                <form onSubmit={handleSubmit} className="space-y-5 border-t border-border pt-5">
-                  <p className="tt-display text-sm tracking-wide text-foreground">Step 2 · Choose your color</p>
-                  {result && !result.ok ? (
-                    <p className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive">{result.error}</p>
-                  ) : null}
-                  <div className="space-y-2">
-                    <Label htmlFor="clan">Clan</Label>
-                    <Select
-                      id="clan"
-                      value={clanId}
-                      onChange={(e) => {
-                        setClanId(e.target.value)
-                        setSearchParams({ clan: e.target.value }, { replace: true })
-                      }}
-                    >
-                      {clans.map((c) => (
-                        <option key={c.id} value={String(c.id)} disabled={c.member_count >= c.max_members}>
-                          {c.name} · {c.member_count}/{c.max_members}
-                          {c.member_count >= c.max_members ? ' (full)' : ''}
-                        </option>
-                      ))}
-                    </Select>
-                  </div>
-
-                  <div className="space-y-2">
-                    <Label htmlFor="message">Anything else the clan should know? (optional)</Label>
-                    <Textarea id="message" value={message} onChange={(e) => setMessage(e.target.value)} rows={2} maxLength={300} />
-                  </div>
-
-                  <div className="space-y-3 rounded-lg border border-border bg-background p-4">
-                    <p className="tt-display text-sm tracking-wide text-foreground">Step 3 · Your commitments</p>
-                    <label htmlFor="leaderInterest" className="flex cursor-pointer items-center gap-3 rounded-md border border-border px-3 py-2.5 transition-colors hover:bg-accent">
-                      <Checkbox id="leaderInterest" checked={leaderInterest} onChange={(e) => setLeaderInterest(e.target.checked)} />
-                      <span className="text-sm text-foreground">
-                        I want to sign up as a <span className="font-bold">clan leader</span> candidate
-                        <span className="block text-xs text-muted-foreground">Your name goes into the leadership vote once the clan fills up.</span>
-                      </span>
-                      <Crown className="ml-auto h-4 w-4 text-primary" />
-                    </label>
-
-                    <div>
-                      <p className="mb-2 text-sm font-semibold text-foreground">My main server *</p>
-                      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-                        {SERVERS.map((s) => (
-                          <label key={s} className="flex cursor-pointer items-center gap-2 rounded-md border border-border px-2.5 py-2 transition-colors hover:bg-accent">
-                            <Checkbox checked={mainServer === s} onChange={(e) => setMainServer(e.target.checked ? s : '')} aria-label={`Main server ${s}`} />
-                            <span className="text-sm text-foreground">{s}</span>
-                          </label>
-                        ))}
-                      </div>
-                      <p className="mt-1.5 text-xs text-muted-foreground">
-                        Pick the one server you play on most — clans use it to schedule battles.
-                      </p>
-                    </div>
-                  </div>
-
-                  {selected ? (
-                    <div className="flex items-center gap-3 rounded-lg border border-border p-3" style={{ background: `linear-gradient(120deg, ${selected.color}1f, transparent 70%)` }}>
-                      <ClanBadge tag={selected.tag} color={selected.color} size="sm" />
-                      <p className="text-sm text-muted-foreground">
-                        Applying as <span className="font-mono font-semibold text-foreground">{profile.username}</span> to{' '}
-                        <span className="font-semibold text-foreground">{selected.name}</span>.
-                      </p>
-                    </div>
-                  ) : null}
-
-                  <Button type="submit" className="w-full" disabled={!clanId || !mainServer}>
-                    <Send className="h-4 w-4" /> Submit application
-                  </Button>
-                </form>
-              ) : null}
-            </CardContent>
-          </Card>
-        )}
-      </div>
-    </div>
-  )
-}
-
 /* ================= ADMIN ================= */
 export function Admin() {
   const { unlocked } = useAdmin()
-  const [assignTo, setAssignTo] = useState<Record<number, string>>({})
-  const [feedback, setFeedback] = useState<string | null>(null)
   const [player1, setPlayer1] = useState('')
   const [player2, setPlayer2] = useState('')
   const [score1, setScore1] = useState(0)
@@ -1000,34 +671,18 @@ export function Admin() {
   }
 
   const clans = getClans()
-  const pending = getPendingApplications('ANDREY3')
   const matches = getRecentMatches()
-  const openClans = clans.filter((c) => c.member_count < c.max_members)
-
-  const handleAssign = (applicationId: number, chosenClanId: number | undefined, act: 'assign' | 'reject') => {
-    setFeedback(null)
-    if (act === 'assign' && !chosenClanId) {
-      setFeedback('Pick a clan first.')
-      return
-    }
-    const res = adminAction({ password: 'ANDREY3', applicationId, action: act, clanId: chosenClanId })
-    if (res.ok) {
-      setFeedback(res.action === 'assigned' ? `Assigned to ${res.clanName}.` : 'Application rejected.')
-      setAssignTo((prev) => {
-        const next = { ...prev }
-        delete next[applicationId]
-        return next
-      })
-    } else {
-      setFeedback(res.error ?? 'Action failed.')
-    }
-    bump()
-  }
 
   const handleMatch = (e: FormEvent) => {
     e.preventDefault()
     setMatchResult(null)
-    const res = reportMatch({ password: 'ANDREY3', player1Username: player1, player1Score: score1, player2Username: player2, player2Score: score2 })
+    const res = reportMatch({
+      password: 'ANDREY3',
+      player1Username: player1,
+      player1Score: score1,
+      player2Username: player2,
+      player2Score: score2,
+    })
     setMatchResult(res)
     if (res.ok) {
       setPlayer1('')
@@ -1047,86 +702,11 @@ export function Admin() {
           </span>
           <div>
             <h1 className="font-mono text-2xl font-black uppercase tracking-wide text-foreground">Admin panel</h1>
-            <p className="text-sm text-muted-foreground">Verify recruits and record season results.</p>
+            <p className="text-sm text-muted-foreground">Record season results.</p>
           </div>
         </div>
 
-        {feedback ? (
-          <p className="mb-6 rounded-md border border-primary/40 bg-primary/10 px-3 py-2 text-sm text-foreground">{feedback}</p>
-        ) : null}
-
         <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <Users className="h-5 w-5 text-primary" /> Verify &amp; assign recruits
-            </CardTitle>
-            <CardDescription>
-              Check who posted “(username) - confirmed” in the{' '}
-              <a href={SIGNUP_THREAD_URL} target="_blank" rel="noreferrer" className="font-semibold text-primary underline underline-offset-2">
-                sign-up thread <ExternalLink className="inline h-3 w-3" />
-              </a>
-              , then assign them to any clan with a free seat.
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            {pending.length === 0 ? (
-              <p className="py-8 text-center text-sm text-muted-foreground">No players waiting for verification.</p>
-            ) : (
-              <ul className="space-y-4">
-                {pending.map((a) => (
-                  <li key={a.id} className="rounded-lg border border-border bg-background p-4">
-                    <div className="flex flex-wrap items-start gap-4">
-                      <div className="min-w-0 flex-1">
-                        <p className="flex items-center gap-2">
-                          <span className="font-mono text-base font-bold text-foreground">{a.username}</span>
-                          <Badge variant="secondary" className="bg-green-500/15 text-green-700">
-                            Verified
-                          </Badge>
-                        </p>
-                        <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
-                          <span className="inline-block h-2.5 w-2.5 rounded-full" style={{ backgroundColor: a.applied_clan_color ?? 'transparent' }} />
-                          Applied for <span className="font-semibold text-foreground">{a.applied_clan_name}</span>
-                          {a.leader_interest ? (
-                            <Badge variant="secondary" className="bg-amber-500/15 text-amber-700">
-                              Leader candidate
-                            </Badge>
-                          ) : null}
-                          {a.main_server ? <span className="rounded-full bg-muted px-2 py-0.5 font-mono text-xs">{a.main_server}</span> : null}
-                        </p>
-                        {a.message ? <p className="mt-1 text-xs text-muted-foreground">“{a.message}”</p> : null}
-                      </div>
-                      <div className="flex flex-col gap-2">
-                        <div className="flex items-center gap-2">
-                          <Select className="w-44" value={assignTo[a.id] ?? ''} onChange={(e) => setAssignTo((prev) => ({ ...prev, [a.id]: e.target.value }))}>
-                            <option value="">Assign to…</option>
-                            {clans.map((c) => (
-                              <option key={c.id} value={String(c.id)} disabled={c.member_count >= c.max_members}>
-                                {c.name} · {c.member_count}/{c.max_members}
-                              </option>
-                            ))}
-                          </Select>
-                          <Button size="sm" onClick={() => handleAssign(a.id, Number(assignTo[a.id]), 'assign')}>
-                            <Check className="h-4 w-4" /> Assign
-                          </Button>
-                        </div>
-                        <Button size="sm" variant="outline" className="text-destructive hover:text-destructive" onClick={() => handleAssign(a.id, undefined, 'reject')}>
-                          <X className="h-4 w-4" /> Reject
-                        </Button>
-                      </div>
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            )}
-            {openClans.length === 0 && pending.length > 0 ? (
-              <p className="mt-3 flex items-center gap-1.5 text-xs text-amber-600">
-                <ShieldAlert className="h-3.5 w-3.5" /> Every clan is full — assignments will fail until a seat frees up.
-              </p>
-            ) : null}
-          </CardContent>
-        </Card>
-
-        <Card className="mt-6">
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
               <Swords className="h-5 w-5 text-primary" /> Record a 1v1
@@ -1142,7 +722,7 @@ export function Admin() {
                   matchResult.isDraw ? 'border-amber-500/40 bg-amber-500/10' : 'border-green-600/40 bg-green-500/10'
                 }`}
               >
-                <Check className={`mt-0.5 h-5 w-5 shrink-0 ${matchResult.isDraw ? 'text-amber-600' : 'text-green-600'}`} />
+                <span className="mt-0.5 text-green-600"><Check className="h-5 w-5" /></span>
                 <p className="text-sm font-semibold text-foreground">
                   {matchResult.isDraw
                     ? `Draw ${matchResult.winnerScore}-${matchResult.loserScore} · both clans +1 point`
@@ -1181,6 +761,19 @@ export function Admin() {
                 <Swords className="h-4 w-4" /> Record result
               </Button>
             </form>
+
+            <div className="mt-6 border-t border-border pt-4">
+              <p className="mb-2 text-xs uppercase tracking-wide text-muted-foreground">Current standings check</p>
+              <ul className="grid gap-1 sm:grid-cols-2">
+                {clans.map((c) => (
+                  <li key={c.id} className="flex items-center gap-2 text-sm">
+                    <span className="inline-block h-2.5 w-2.5 rounded-full" style={{ backgroundColor: c.color }} />
+                    <span className="font-semibold text-foreground">{c.name}</span>
+                    <span className="ml-auto font-mono text-muted-foreground">{c.points} pts</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
 
             {matches.length > 0 ? (
               <ul className="mt-6 divide-y divide-border border-t border-border pt-2">

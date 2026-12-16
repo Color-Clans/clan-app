@@ -144,3 +144,32 @@ export async function reportMatch(input: ReportInput): Promise<ReportResult> {
   cache = null // force a fresh read next time
   return data
 }
+/* Adds a member by appending a row to the Members tab (needs the admin password). */
+export async function addMember(input: {
+  password: string
+  clan: string
+  username: string
+}): Promise<{ ok: boolean; error?: string; clan?: string; username?: string }> {
+  const res = await fetch(API_URL, {
+    method: 'POST',
+    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+    body: JSON.stringify({ ...input, action: 'addMember' }),
+  })
+  if (!res.ok) throw new Error('Could not add the member. Try again.')
+  const data = (await res.json()) as { ok: boolean; error?: string; clan?: string; username?: string }
+  cache = null
+  return data
+}
+
+/* Removes a member from the Members tab (needs the admin password). */
+export async function removeMember(input: { password: string; username: string }): Promise<{ ok: boolean; error?: string }> {
+  const res = await fetch(API_URL, {
+    method: 'POST',
+    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+    body: JSON.stringify({ ...input, action: 'removeMember' }),
+  })
+  if (!res.ok) throw new Error('Could not remove the member. Try again.')
+  const data = (await res.json()) as { ok: boolean; error?: string }
+  cache = null
+  return data
+}

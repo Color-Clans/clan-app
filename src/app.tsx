@@ -1,7 +1,7 @@
 import { Routes, Route } from 'react-router-dom'
 import { NavBar, Footer, AdminProvider } from './shell'
-import { Home, Clans, ClanDetailPage, Admin } from './pages'
-
+import { Home, Clans, ClanDetailPage } from './pages'
+import Admin from './admin'
 export default function App() {
   return (
     <AdminProvider>
